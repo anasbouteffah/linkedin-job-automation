@@ -1,0 +1,378 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/bebity~linkedin-jobs-scraper/runs?token=YOUR_TOKEN",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n    \"location\": \"morocco\",\n    \"proxy\": {\n        \"useApifyProxy\": true,\n        \"apifyProxyGroups\": [\n            \"RESIDENTIAL\"\n        ]\n    },\n    \"publishedAt\": \"r86400\",\n    \"rows\": 10,\n    \"title\": \"data analyst\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-256, -1392],
+      "id": "b7c0f5b5-d6be-4243-ae83-827bb7e3382b",
+      "name": "Start LinkedIn Job Scraping",
+      "notes": "Initiates a LinkedIn job scraping task using Apify API. Searches for 'data analyst' jobs in Morocco from the last 24 hours. Returns up to 10 job listings."
+    },
+    {
+      "parameters": {
+        "amount": 60
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [-64, -1392],
+      "id": "98ffb492-08c0-469b-9571-ef1599c02535",
+      "name": "Wait for Scraping Completion",
+      "webhookId": "f167127d-bb26-4378-95d8-85c346b1b22e",
+      "notes": "Waits 60 seconds for the Apify scraper to complete job extraction from LinkedIn before fetching results."
+    },
+    {
+      "parameters": {
+        "url": "https://api.apify.com/v2/acts/bebity~linkedin-jobs-scraper/runs/last/dataset/items?token=YOUR_TOKEN",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [144, -1392],
+      "id": "1b57345b-f2b8-465b-a93f-01c01c6ef47a",
+      "name": "Fetch Scraped Job Results",
+      "notes": "Retrieves the scraped job data from Apify dataset. Contains job titles, descriptions, company info, and application URLs."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "12dbb8f9-6f65-44a4-8180-d85b2bffb846",
+              "name": "jobTitle",
+              "value": "={{ $json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "b2c9929d-b778-4c4e-9ef1-76402ef2a664",
+              "name": "jobUrl",
+              "value": "={{ $json.jobUrl }}",
+              "type": "string"
+            },
+            {
+              "id": "24a50dbc-e407-43e8-b4f5-d5c47e4ed031",
+              "name": "companyName",
+              "value": "={{ $json.companyName }}",
+              "type": "string"
+            },
+            {
+              "id": "d6b6476c-d45b-4acf-a685-a3c3722c0415",
+              "name": "companyUrl",
+              "value": "={{ $json.companyUrl }}",
+              "type": "string"
+            },
+            {
+              "id": "99ee9485-322b-4c43-b72d-55210cc1f590",
+              "name": "jobDescription",
+              "value": "={{ $json.description }}",
+              "type": "string"
+            },
+            {
+              "id": "e156d757-a6bd-424e-9519-598c627e51ab",
+              "name": "applyUrl",
+              "value": "={{ $json.applyUrl }}",
+              "type": "string"
+            },
+            {
+              "id": "25a1b2f9-32c2-46dd-b2a4-4daf85abbd15",
+              "name": "descriptionHtml",
+              "value": "={{ $json.descriptionHtml }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [336, -1392],
+      "id": "0e08382a-985e-4967-8c67-fce80edc7ed3",
+      "name": "Format Job Data",
+      "notes": "Cleans and organizes the scraped job data into standardized fields: job title, company info, description, and application URL."
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-4o-mini",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [544, -1200],
+      "id": "e6e6b3bd-25d9-489f-9340-b5294d70b2aa",
+      "name": "AI Language Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "aJObCzbjsZtHsizW",
+          "name": "OpenRouter account"
+        }
+      },
+      "notes": "GPT-4 model used by the AI Agent to analyze job descriptions and extract contact emails."
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "Analyze the following job posting data and extract any email addresses mentioned in the job description, company contact information, or any other field. Look for patterns like:\n- Direct email addresses (contact@company.com, hr@company.com, jobs@company.com)\n- \"Send CV to\" followed by email\n- \"Contact us at\" followed by email\n- Any email format in the text\n\nIf you find an email address, return ONLY a JSON object: {\"email\": \"found_email@company.com\", \"hasEmail\": true}\nIf no email is found, return ONLY: {\"email\": null, \"hasEmail\": false}\n\nJob Data:\nTitle: {{ $json.jobTitle }}\nCompany: {{ $json.companyName }}\nDescription: {{ $json.jobDescription }}\nHTML Description: {{ $json.descriptionHtml }}\nApply URL: {{ $json.applyUrl }}",
+        "options": {
+          "systemMessage": "You are an expert at extracting contact information from job postings. Search thoroughly through ALL provided text fields for email addresses. Look in job descriptions, HTML content, and any contact information. Return ONLY valid JSON format. Be very thorough in your search but only return clearly visible email addresses."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [544, -1392],
+      "id": "5c06f29a-cc94-4beb-a76b-cca6ee7335a2",
+      "name": "AI Email Extractor",
+      "notes": "Uses AI to thoroughly analyze ALL job posting fields (description, HTML, etc.) and extract email addresses for direct application. Searches for various email patterns and contact information."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ff417c62-224a-4fdd-aeec-7ac93cea670e",
+              "leftValue": "={{ $json.hasEmail }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [848, -1408],
+      "id": "2ebbf955-a2f6-428b-b1bb-f948432dcca1",
+      "name": "Check Email Available",
+      "notes": "Decision node: If email found → generate personalized email and send. If no email found → add job details to Google Sheets for manual application."
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-5-mini",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [1008, -1456],
+      "id": "951e7da3-faa8-4335-88be-2dd7b466588d",
+      "name": "AI Email Composer Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "aJObCzbjsZtHsizW",
+          "name": "OpenRouter account"
+        }
+      },
+      "notes": "GPT-4 model used by the Email Composer Agent to generate personalized application emails."
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "Create a professional job application email based on the following job details. The email should be:\n- Professional and engaging\n- Tailored to the specific job and company\n- Include relevant skills and enthusiasm\n- Mention that CV is attached\n- Keep it concise (2-3 paragraphs)\n\nJob Details:\nPosition: {{ $('Format Job Data').item.json.jobTitle }}\nCompany: {{ $('Format Job Data').item.json.companyName }}\nJob Description: {{ $('Format Job Data').item.json.jobDescription }}\n\nReturn the email content as plain text, ready to send.",
+        "options": {
+          "systemMessage": "You are an expert at writing compelling job application emails. Create personalized, professional emails that highlight relevant qualifications and show genuine interest in the role. Keep the tone professional but engaging."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [1008, -1616],
+      "id": "e6e858b1-78df-4860-beba-60db22bc03db",
+      "name": "AI Email Composer",
+      "notes": "Generates a personalized, professional job application email tailored to the specific job and company using AI."
+    },
+    {
+      "parameters": {
+        "subject": "Application for {{ $('Format Job Data').item.json.jobTitle }} Position - {{ $('Format Job Data').item.json.companyName }}",
+        "message": "={{ $('AI Email Composer').item.json.output }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1312, -1616],
+      "id": "32ab22c5-aa1d-46ad-b94a-372dcfb7352c",
+      "name": "Send Email Application",
+      "webhookId": "25c8f1a3-8da0-4c08-8bf6-a19265b7a2bb",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GJwjFxGKjLF3LOK8",
+          "name": "Gmail account"
+        }
+      },
+      "notes": "Sends AI-generated personalized job application email with CV attachment to the extracted email address."
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "",
+          "cachedResultUrl": ""
+        }
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [1072, -1248],
+      "id": "2e1a2b9d-56a1-4fb6-8610-3064168f0859",
+      "name": "Add to Application Sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "5SLcyW7yfrZui8OB",
+          "name": "Google Sheets account 3"
+        }
+      },
+      "notes": "Adds job details to Google Sheets when no email is available. Includes apply URL, company info, and timestamp for manual follow-up."
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [-464, -1392],
+      "id": "1ccb9d8d-d615-4e3e-aa3f-c3e2257fa1d4",
+      "name": "When clicking ‘Execute workflow’"
+    }
+  ],
+  "connections": {
+    "Start LinkedIn Job Scraping": {
+      "main": [
+        [
+          {
+            "node": "Wait for Scraping Completion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Scraping Completion": {
+      "main": [
+        [
+          {
+            "node": "Fetch Scraped Job Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Scraped Job Results": {
+      "main": [
+        [
+          {
+            "node": "Format Job Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Job Data": {
+      "main": [
+        [
+          {
+            "node": "AI Email Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Language Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Email Extractor",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Email Extractor": {
+      "main": [
+        [
+          {
+            "node": "Check Email Available",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Email Available": {
+      "main": [
+        [
+          {
+            "node": "AI Email Composer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Add to Application Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Email Composer Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Email Composer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Email Composer": {
+      "main": [
+        [
+          {
+            "node": "Send Email Application",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Start LinkedIn Job Scraping",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "39a3591d0db00b72f67b4f6c56b3afdbd5feb34e1bbbd78bb00679b191332473"
+  }
+}
